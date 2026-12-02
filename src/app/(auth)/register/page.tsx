@@ -32,6 +32,10 @@ export default function RegisterPage() {
     defaultValues: { role: "CUSTOMER" },
   });
 
+  // `watch()` comes from react-hook-form and cannot be memoised safely, so the
+  // React Compiler skips this component by design. The derived values below are
+  // only read during render, never passed into a memoised hook.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const role = watch("role");
 
   async function onSubmit(data: RegisterInput) {

@@ -55,6 +55,9 @@ export function ProfileForm() {
     });
   }, [user, reset]);
 
+  // `watch()` cannot be memoised safely → the React Compiler skips this
+  // component on purpose; the values are only used for rendering.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const avatarUrl = watch("avatarUrl");
   const name = watch("name");
 

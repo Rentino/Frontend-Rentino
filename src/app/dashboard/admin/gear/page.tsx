@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/table";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { GearImage } from "@/components/gear/gear-image";
 
 // =====================================================
 // Types
@@ -416,9 +417,10 @@ export default function AdminGearPage() {
                           <TableCell>
                             <div className="flex items-center gap-3">
                               <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border bg-muted">
-                                <img
+                                <GearImage
                                   src={image}
                                   alt={item.name}
+                                  sizes="48px"
                                   className="h-full w-full object-cover"
                                 />
                               </div>

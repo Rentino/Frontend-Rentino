@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 import { Navbar } from "@/components/navbar";
@@ -21,10 +22,17 @@ import { GearCard } from "@/components/gear/gear-card";
 import { api } from "@/lib/api";
 import { toGearItem, type ApiGear } from "@/lib/gear";
 import { gearItems as mockGear, categories as mockCategories } from "@/lib/content";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, normalizeFa } from "@/lib/format";
 import type { Category, GearItem } from "@/types";
 
 const PAGE_SIZE = 6;
+
+/** Price buckets in Rial (the API stores Rial, the UI shows Toman). */
+const PRICE_BUCKETS: Record<string, { min?: number; max?: number }> = {
+  "0-30000000": { max: 30_000_000 },
+  "30000000-60000000": { min: 30_000_000, max: 60_000_000 },
+  "60000000-": { min: 60_000_000 },
+};
 
 type SortKey = "recommended" | "price-asc" | "price-desc" | "rating";
 
@@ -46,15 +54,24 @@ interface CategoryResponse {
   data: Category[];
 }
 
-export default function GearListingPage() {
+function GearListingContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // The URL is the single source of truth for the applied filters, so a
+  // deep link such as `/gear?category=cameras` (home-page tiles) actually
+  // filters the list, and back/forward keep working.
+  const category = searchParams.get("category") ?? "all";
+  const appliedSearch = searchParams.get("search") ?? searchParams.get("q") ?? "";
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [items, setItems] = useState<GearItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
+  // Draft value for the text box — only promoted to the URL on Enter/blur.
+  const [searchDraft, setSearchDraft] = useState(appliedSearch);
   const [priceRange, setPriceRange] = useState("all");
   const [sort, setSort] = useState<SortKey>("recommended");
 
@@ -101,9 +118,7 @@ export default function GearListingPage() {
         } else {
           setCategories([]);
         }
-      } catch (error) {
-        console.error("Failed to load gear:", error);
-
+      } catch {
         // Backend not available yet — fall back to bundled demo data.
         setItems(mockGear);
         setCategories(mockCategories);
@@ -117,51 +132,53 @@ export default function GearListingPage() {
   }, []);
 
   // --------------------------------------------------
-  // Search
+  // URL writers
   // --------------------------------------------------
 
-  function handleSearchChange(value: string) {
-    setSearch(value);
-    setPage(1);
+  function pushParams(next: { category?: string; search?: string }) {
+    const params = new URLSearchParams(searchParams.toString());
+
+    if (next.category !== undefined) {
+      if (next.category === "all") params.delete("category");
+      else params.set("category", next.category);
+    }
+
+    if (next.search !== undefined) {
+      if (next.search.trim()) params.set("search", next.search.trim());
+      else params.delete("search");
+      params.delete("q");
+    }
+
+    const query = params.toString();
+    router.replace(query ? `/gear?${query}` : "/gear", { scroll: false });
   }
-
-  // --------------------------------------------------
-  // Category
-  // --------------------------------------------------
 
   function handleCategoryChange(value: string) {
-    setCategory(value);
     setPage(1);
+    pushParams({ category: value });
   }
 
-  // --------------------------------------------------
-  // Price
-  // --------------------------------------------------
+  function commitSearch() {
+    setPage(1);
+    pushParams({ search: searchDraft });
+  }
 
   function handlePriceChange(value: string) {
     setPriceRange(value);
     setPage(1);
   }
 
-  // --------------------------------------------------
-  // Sort
-  // --------------------------------------------------
-
   function handleSortChange(value: SortKey) {
     setSort(value);
     setPage(1);
   }
 
-  // --------------------------------------------------
-  // Clear filters
-  // --------------------------------------------------
-
   function clearFilters() {
-    setSearch("");
-    setCategory("all");
+    setSearchDraft("");
     setPriceRange("all");
     setSort("recommended");
     setPage(1);
+    router.replace("/gear", { scroll: false });
   }
 
   // --------------------------------------------------
@@ -171,22 +188,16 @@ export default function GearListingPage() {
   const filtered = useMemo(() => {
     let result = [...items];
 
-    // Search
-    const searchTerm = search.trim().toLowerCase();
+    // Search — normalised so Persian/Arabic letter variants and digits match.
+    const searchTerm = normalizeFa(appliedSearch);
 
     if (searchTerm) {
       result = result.filter((gear) => {
-        const title = gear.title?.toLowerCase() ?? "";
-
-        const brand = gear.brand?.toLowerCase() ?? "";
-
-        const description = gear.description?.toLowerCase() ?? "";
-
-        return (
-          title.includes(searchTerm) ||
-          brand.includes(searchTerm) ||
-          description.includes(searchTerm)
+        const haystack = normalizeFa(
+          [gear.title, gear.brand, gear.description].filter(Boolean).join(" "),
         );
+
+        return haystack.includes(searchTerm);
       });
     }
 
@@ -196,17 +207,16 @@ export default function GearListingPage() {
     }
 
     // Price
-    if (priceRange !== "all") {
-      const [min, max] = priceRange.split("-").map(Number);
+    const bucket = PRICE_BUCKETS[priceRange];
 
+    if (bucket) {
       result = result.filter((gear) => {
         const price = Number(gear.pricePerDay ?? 0);
 
-        if (max) {
-          return price >= min && price <= max;
-        }
+        if (bucket.min !== undefined && price < bucket.min) return false;
+        if (bucket.max !== undefined && price > bucket.max) return false;
 
-        return price >= min;
+        return true;
       });
     }
 
@@ -234,7 +244,7 @@ export default function GearListingPage() {
     }
 
     return result;
-  }, [items, search, category, priceRange, sort]);
+  }, [items, appliedSearch, category, priceRange, sort]);
 
   // --------------------------------------------------
   // Pagination
@@ -287,8 +297,12 @@ export default function GearListingPage() {
             <Input
               placeholder="جستجو بر اساس نام یا برند کالا..."
               className="ps-9"
-              value={search}
-              onChange={(e) => handleSearchChange(e.target.value)}
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+              onBlur={commitSearch}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitSearch();
+              }}
               aria-label="جستجوی کالا"
             />
           </div>
@@ -310,7 +324,7 @@ export default function GearListingPage() {
             </SelectContent>
           </Select>
 
-          {/* Price */}
+          {/* Price — the API stores Rial, so the buckets are in Rial too. */}
           <Select value={priceRange} onValueChange={handlePriceChange}>
             <SelectTrigger className="sm:w-44">
               <SelectValue placeholder="بازه قیمت" />
@@ -319,11 +333,13 @@ export default function GearListingPage() {
             <SelectContent>
               <SelectItem value="all">هر قیمتی</SelectItem>
 
-              <SelectItem value="0-3000000">تا ۳۰۰ هزار تومان</SelectItem>
+              <SelectItem value="0-30000000">تا ۳ میلیون تومان</SelectItem>
 
-              <SelectItem value="3000000-6000000">۳۰۰ تا ۶۰۰ هزار تومان</SelectItem>
+              <SelectItem value="30000000-60000000">
+                ۳ تا ۶ میلیون تومان
+              </SelectItem>
 
-              <SelectItem value="6000000-999999999">بالای ۶۰۰ هزار تومان</SelectItem>
+              <SelectItem value="60000000-">بالای ۶ میلیون تومان</SelectItem>
             </SelectContent>
           </Select>
 
@@ -407,5 +423,14 @@ export default function GearListingPage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function GearListingPage() {
+  // `useSearchParams` must sit inside a Suspense boundary in the App Router.
+  return (
+    <Suspense fallback={null}>
+      <GearListingContent />
+    </Suspense>
   );
 }

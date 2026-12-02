@@ -284,14 +284,6 @@ function PaymentTableSkeleton() {
 }
 
 /* =========================================================
-   STAT VALUE SKELETON
-========================================================= */
-
-function StatValueSkeleton() {
-  return <div className="h-7 w-20 animate-pulse rounded bg-surface-muted" />;
-}
-
-/* =========================================================
    PAGE
 ========================================================= */
 

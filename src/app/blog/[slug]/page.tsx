@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { GearImage } from "@/components/gear/gear-image";
 import { blogPosts as mockBlogPosts } from "@/lib/content";
 import { formatJalali } from "@/lib/format";
 
@@ -171,9 +172,13 @@ export default async function BlogPostPage({
           {/* Cover Image */}
           {post.coverImage && (
             <div className="mx-auto mt-12 max-w-4xl overflow-hidden rounded-2xl border border-border bg-surface shadow-sm sm:mt-14">
-              <img
+              <GearImage
                 src={post.coverImage}
                 alt={post.title}
+                fill={false}
+                width={1200}
+                height={675}
+                sizes="(min-width: 896px) 896px, 100vw"
                 className="h-auto max-h-[560px] w-full object-cover"
               />
             </div>

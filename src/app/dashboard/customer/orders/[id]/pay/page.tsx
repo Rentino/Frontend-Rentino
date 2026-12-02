@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GearImage } from "@/components/gear/gear-image";
 
 import { api, ApiRequestError } from "@/lib/api";
 import { toast } from "sonner";
@@ -54,18 +55,6 @@ type CustomerOrder = {
 
   // Optional fallback
   gearTitle?: string;
-};
-
-type RentalApiResponse = {
-  success?: boolean;
-  message?: string;
-  data?: CustomerOrder[];
-  meta?: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
 };
 
 type PaymentMethod = "stripe" | null;
@@ -495,9 +484,10 @@ export default function PayOrderPage({
 
                 <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background">
                   {gearImage ? (
-                    <img
+                    <GearImage
                       src={gearImage}
                       alt={gearTitle}
+                      sizes="64px"
                       className="h-full w-full object-cover"
                     />
                   ) : (

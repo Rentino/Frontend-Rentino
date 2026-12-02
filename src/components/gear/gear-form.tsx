@@ -190,9 +190,13 @@ export function GearForm({ initialGear }: GearFormProps) {
     name: "specs",
   });
 
+  // `watch()` cannot be memoised safely → the React Compiler skips this
+  // component on purpose; these values drive the form preview only.
+  /* eslint-disable react-hooks/incompatible-library */
   const images = watch("images") ?? [];
   const specValues = watch("specs") ?? [];
   const selectedCategory = watch("categoryId");
+  /* eslint-enable react-hooks/incompatible-library */
 
   // Specification keys depend on the selected category so providers can only
   // choose meaningful attributes for what they are listing (#50).

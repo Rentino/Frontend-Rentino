@@ -67,7 +67,10 @@ async function request<T>(
   options: RequestOptions = {},
   isRetry = false,
 ): Promise<T> {
-  const { body, auth: _auth, headers, ...rest } = options;
+  // `auth: false` marks a public endpoint: a 401 from it must not trigger an
+  // access-token refresh. It is a client-side hint, so it is stripped before
+  // the request reaches `fetch`.
+  const { body, headers, auth = true, ...rest } = options;
 
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
@@ -88,7 +91,7 @@ async function request<T>(
     : null;
 
   // Access token expired
-  if (res.status === 401 && !isRetry && path !== "/auth/refresh") {
+  if (res.status === 401 && !isRetry && auth && path !== "/auth/refresh") {
     const refreshed = await refreshAccessToken();
 
     if (refreshed) {
