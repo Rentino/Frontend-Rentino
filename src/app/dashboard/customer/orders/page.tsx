@@ -170,6 +170,8 @@ export default function CustomerOrdersPage() {
     null,
   );
 
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [reviewedItems, setReviewedItems] = useState<Set<string>>(
@@ -243,6 +245,28 @@ export default function CustomerOrdersPage() {
       );
     } finally {
       setConfirmingReturnId(null);
+    }
+  }
+
+  /* =========================================================
+     Cancel order
+  ========================================================= */
+
+  async function cancelOrder(order: CustomerOrder) {
+    try {
+      setCancellingId(order.id);
+
+      await api.patch(`/rentals/${order.id}/cancel`);
+
+      setRefreshKey((key) => key + 1);
+
+      toast.success("سفارش لغو شد.");
+    } catch (error) {
+      toast.error(
+        error instanceof ApiRequestError ? error.message : "لغو سفارش ممکن نشد.",
+      );
+    } finally {
+      setCancellingId(null);
     }
   }
 
@@ -417,14 +441,42 @@ export default function CustomerOrdersPage() {
 
                       {/* Action */}
                       <TableCell className="text-end">
-                        {order.status === "CONFIRMED" && (
-                          <Button size="sm" asChild>
-                            <Link
-                              href={`/dashboard/customer/orders/${order.id}/pay`}
-                            >
-                              پرداخت کن
-                            </Link>
+                        {order.status === "PLACED" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => cancelOrder(order)}
+                            disabled={cancellingId === order.id}
+                          >
+                            {cancellingId === order.id && (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            )}
+                            لغو سفارش
                           </Button>
+                        )}
+
+                        {order.status === "CONFIRMED" && (
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => cancelOrder(order)}
+                              disabled={cancellingId === order.id}
+                            >
+                              {cancellingId === order.id && (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              )}
+                              لغو
+                            </Button>
+
+                            <Button size="sm" asChild>
+                              <Link
+                                href={`/dashboard/customer/orders/${order.id}/pay`}
+                              >
+                                پرداخت کن
+                              </Link>
+                            </Button>
+                          </div>
                         )}
 
                         {order.status === "PICKED_UP" && (
