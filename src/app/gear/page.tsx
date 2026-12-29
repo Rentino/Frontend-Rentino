@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
@@ -19,7 +19,16 @@ import {
 } from "@/components/ui/select";
 
 import { GearCard } from "@/components/gear/gear-card";
+import {
+  AiSearchPanel,
+  AiSearchResults,
+} from "@/components/gear/ai-search-panel";
 import { api } from "@/lib/api";
+import {
+  aiSearch,
+  aiSearchErrorMessage,
+  type AiSearchResult,
+} from "@/lib/ai-search";
 import { toGearItem, type ApiGear } from "@/lib/gear";
 import { gearItems as mockGear, categories as mockCategories } from "@/lib/content";
 import { formatNumber, normalizeFa } from "@/lib/format";
@@ -76,6 +85,51 @@ function GearListingContent() {
   const [sort, setSort] = useState<SortKey>("recommended");
 
   const [page, setPage] = useState(1);
+
+  // --------------------------------------------------
+  // AI search state
+  //
+  // While `aiResult` is set, the manual filter row/grid are hidden (they
+  // would visibly disagree with the AI filters) and the AI sections show
+  // instead. Manual state and the URL params are left untouched, so
+  // clearing the AI result restores manual browsing exactly as it was.
+  // The AI query is deliberately not written to the URL.
+  // --------------------------------------------------
+
+  const [aiQuery, setAiQuery] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiResult, setAiResult] = useState<AiSearchResult | null>(null);
+  const aiInFlight = useRef(false);
+
+  async function handleAiSubmit() {
+    const query = aiQuery.trim();
+    if (!query || aiInFlight.current) return;
+
+    aiInFlight.current = true;
+    setAiLoading(true);
+    setAiError("");
+
+    try {
+      const result = await aiSearch(query);
+      setAiResult(result);
+    } catch (err) {
+      // Fall back to manual browsing: drop any previous AI result so the
+      // manual controls/grid come back, and explain in Persian.
+      setAiResult(null);
+      setAiError(aiSearchErrorMessage(err));
+    } finally {
+      aiInFlight.current = false;
+      setAiLoading(false);
+    }
+  }
+
+  function clearAiSearch() {
+    // Keep the typed query so it can be edited and re-submitted; only the
+    // applied AI state (chips/results) is cleared.
+    setAiResult(null);
+    setAiError("");
+  }
 
   // --------------------------------------------------
   // Fetch gear + categories
@@ -275,9 +329,15 @@ function GearListingContent() {
           </h1>
 
           <p className="mt-1 text-sm text-muted">
-            {loading
-              ? "در حال بارگذاری کالاها..."
-              : `${formatNumber(filtered.length)} آگهی مطابق فیلترهای شما.`}
+            {aiLoading
+              ? "در حال جستجوی هوشمند..."
+              : aiResult
+                ? aiResult.interpreted.isRentalSearch
+                  ? `${formatNumber(aiResult.exactResults.length)} نتیجه دقیق و ${formatNumber(aiResult.alternatives.length)} گزینه جایگزین برای درخواست شما.`
+                  : "نتایج جستجوی هوشمند"
+                : loading
+                  ? "در حال بارگذاری کالاها..."
+                  : `${formatNumber(filtered.length)} آگهی مطابق فیلترهای شما.`}
           </p>
         </div>
 
@@ -288,6 +348,43 @@ function GearListingContent() {
           </div>
         )}
 
+        {/* AI natural-language search */}
+        <AiSearchPanel
+          query={aiQuery}
+          onQueryChange={setAiQuery}
+          onSubmit={handleAiSubmit}
+          loading={aiLoading}
+          error={aiError}
+          result={aiResult}
+          onClear={clearAiSearch}
+        />
+
+        {/* AI loading skeletons (first search, before any result) */}
+        {aiLoading && !aiResult && (
+          <div
+            className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+            aria-hidden="true"
+          >
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="space-y-3">
+                <Skeleton className="aspect-[4/3] w-full" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-4 w-1/3" />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* AI results replace the manual listing while applied */}
+        {aiResult ? (
+          <div
+            aria-busy={aiLoading}
+            className={aiLoading ? "pointer-events-none opacity-60" : undefined}
+          >
+            <AiSearchResults result={aiResult} />
+          </div>
+        ) : (
+          <>
         {/* Filters */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           {/* Search */}
@@ -418,6 +515,8 @@ function GearListingContent() {
               بعدی
             </Button>
           </div>
+        )}
+          </>
         )}
       </main>
 

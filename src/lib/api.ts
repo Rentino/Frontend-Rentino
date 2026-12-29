@@ -18,16 +18,20 @@ export interface ApiResponse<T> {
 export class ApiRequestError extends Error {
   status: number;
   errors?: Record<string, string[]>;
+  /** Machine-readable error code when the backend sends one (e.g. AI_SEARCH_UNAVAILABLE). */
+  code?: string;
 
   constructor(
     message: string,
     status: number,
     errors?: Record<string, string[]>,
+    code?: string,
   ) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
     this.errors = errors;
+    this.code = code;
   }
 }
 
@@ -114,6 +118,11 @@ async function request<T>(
         `Request failed with status ${res.status}`,
       res.status,
       payload?.errors,
+      typeof payload?.code === "string"
+        ? payload.code
+        : typeof payload?.error?.code === "string"
+          ? payload.error.code
+          : undefined,
     );
   }
 
