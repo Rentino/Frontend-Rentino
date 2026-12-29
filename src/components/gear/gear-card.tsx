@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StarRating } from "@/components/star-rating";
-import { formatToman } from "@/lib/format";
+import { formatDays, formatNumber, formatToman } from "@/lib/format";
 import { availabilityLabel } from "@/lib/labels";
 import type { GearItem } from "@/types";
 
@@ -16,8 +16,28 @@ const availabilityVariant: Record<
   MAINTENANCE: "warning",
 };
 
-export function GearCard({ gear }: { gear: GearItem }) {
+export interface GearCardProps {
+  gear: GearItem;
+  /** Estimated rental total for the AI-search duration, when known. */
+  estimatedTotalToman?: number | null;
+  estimatedTotalRial?: number | null;
+  estimatedDays?: number | null;
+}
+
+export function GearCard({
+  gear,
+  estimatedTotalToman,
+  estimatedTotalRial,
+  estimatedDays,
+}: GearCardProps) {
   const specEntries = Object.entries(gear.specs).slice(0, 2);
+
+  const estimatedTotal =
+    estimatedTotalToman != null
+      ? `${formatNumber(estimatedTotalToman)} تومان`
+      : estimatedTotalRial != null
+        ? formatToman(estimatedTotalRial)
+        : null;
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden py-0 transition-shadow hover:shadow-md">
@@ -71,6 +91,18 @@ export function GearCard({ gear }: { gear: GearItem }) {
               {formatToman(gear.pricePerDay)}
             </span>
             <span className="text-sm text-muted"> / روز</span>
+            {estimatedTotal && (
+              <p className="mt-0.5 text-xs text-muted">
+                مجموع تخمینی
+                {estimatedDays != null
+                  ? ` برای ${formatDays(estimatedDays)}`
+                  : ""}
+                :{" "}
+                <span className="font-medium text-foreground">
+                  {estimatedTotal}
+                </span>
+              </p>
+            )}
           </div>
           <Link
             href={`/gear/${gear.slug}`}
